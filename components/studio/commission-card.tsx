@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ExternalLink, Link2, Mail, Tag, UserCheck } from "lucide-react";
-import { deleteCommission, updateCommissionStatus } from "@/app/actions/commissions";
-import { STATUSES, STATUS_META, type CommissionStatusKey, type DeadlineMeta } from "@/lib/commission";
+import { Check, ExternalLink, Link2, Mail, Plus, Tag, UserCheck } from "lucide-react";
+import { addRevisionAllowance, deleteCommission, updateCommissionStatus } from "@/app/actions/commissions";
+import { STATUSES, STATUS_META, formatMoney, type CommissionStatusKey, type DeadlineMeta } from "@/lib/commission";
 import {
   CommissionFormModal,
   type CommissionFormData,
@@ -12,11 +12,19 @@ import {
 } from "@/components/studio/commission-form-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { DeadlineBar } from "@/components/studio/deadline-bar";
+import { ProgressPanel, type StepView } from "@/components/studio/progress-panel";
+import { RevisionBadge } from "@/components/studio/revision-badge";
+import { ArtistRevisionRequests, type RevisionRequestView } from "@/components/studio/revision-requests-box";
 
 export type CommissionView = CommissionFormData & {
   status: CommissionStatusKey;
+  progress: number;
+  useChecklist: boolean;
+  extraRevisionTotal: number;
   priceLabel: string;
   deadline: DeadlineMeta;
+  steps: StepView[];
+  revisionRequests: RevisionRequestView[];
 };
 
 export function CommissionCard({
@@ -30,6 +38,9 @@ export function CommissionCard({
   const [copied, setCopied] = useState(false);
   const meta = STATUS_META[c.status];
   const isUrgent = c.deadline.tone === "urgent";
+  const hasExtra = c.extraRevisionTotal > 0;
+  const totalLabel = formatMoney(c.price + c.extraRevisionTotal, c.currency);
+  const extraLabel = formatMoney(c.extraRevisionTotal, c.currency);
 
   async function copyTrackLink() {
     const url = `${window.location.origin}/track/${c.id}`;
@@ -91,8 +102,45 @@ export function CommissionCard({
 
       {c.notes && <p className="line-clamp-2 text-xs text-muted">{c.notes}</p>}
 
+      {/* Bekleyen müşteri revize talepleri */}
+      <ArtistRevisionRequests requests={c.revisionRequests} currency={c.currency} />
+
+      {/* Ana İlerleme + Madde Listesi + Ayrı Revize Barları */}
+      <ProgressPanel
+        editable
+        commissionId={c.id}
+        progress={c.progress}
+        useChecklist={c.useChecklist}
+        steps={c.steps}
+      />
+
+      {/* Revize hakkı rozeti + +1 Revize Hakkı butonu */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <RevisionBadge maxRevisions={c.maxRevisions} usedRevisions={c.usedRevisions} />
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => startTransition(() => addRevisionAllowance(c.id))}
+          className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-muted transition hover:border-primary hover:text-primary disabled:opacity-40"
+        >
+          <Plus className="size-3" />
+          +1 Revize Hakkı
+        </button>
+      </div>
+
+      {/* Fiyat + Dinamik Ek Revize Toplamı */}
       <div className="mt-auto space-y-2.5 pt-1">
-        <span className="block text-lg font-bold text-primary">{c.priceLabel}</span>
+        {hasExtra ? (
+          <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs">
+            <p className="text-muted">
+              Ana: <span className="font-medium text-foreground">{c.priceLabel}</span> + Ek Revize:{" "}
+              <span className="font-medium text-amber-400">{extraLabel}</span>
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-primary">Toplam: {totalLabel}</p>
+          </div>
+        ) : (
+          <span className="block text-lg font-bold text-primary">{c.priceLabel}</span>
+        )}
         <DeadlineBar deadline={c.deadline} />
       </div>
 
@@ -115,7 +163,7 @@ export function CommissionCard({
             href={c.referenceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted hover:text-primary"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-muted hover:text-primary"
           >
             <ExternalLink className="size-3.5" />
             Referans

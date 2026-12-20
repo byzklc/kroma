@@ -1,6 +1,13 @@
 import { Check } from "lucide-react";
 import { STATUSES, STATUS_META, type CommissionStatusKey } from "@/lib/commission";
 
+const PROGRESS_PERCENT: Record<CommissionStatusKey, number> = {
+  TASLAK: 25,
+  BOYAMA: 50,
+  REVIZE: 75,
+  TESLIM: 100,
+};
+
 export function StatusStepper({
   status,
   compact = false,
@@ -9,35 +16,32 @@ export function StatusStepper({
   compact?: boolean;
 }) {
   const activeIndex = STATUSES.indexOf(status);
+  const percent = PROGRESS_PERCENT[status];
+  const barColor = status === "REVIZE" ? "bg-orange" : "bg-primary";
 
   if (compact) {
     return (
-      <div className="space-y-1.5" aria-label={`Aşama: ${STATUS_META[status].label}`}>
-        <div className="grid grid-cols-4 gap-1.5">
+      <div className="space-y-2" aria-label={`İlerleme: %${percent}, Aşama: ${STATUS_META[status].label}`}>
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted">İlerleme</span>
+          <span className={`font-semibold ${status === "REVIZE" ? "text-orange" : "text-primary"}`}>%{percent}</span>
+        </div>
+        <div className="h-2 w-full overflow-hidden rounded-full bg-border" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${percent}%` }} />
+        </div>
+        <div className="grid grid-cols-4 gap-1 text-center">
           {STATUSES.map((s, idx) => {
-            const done = idx <= activeIndex;
             const current = idx === activeIndex;
+            const done = idx < activeIndex;
             return (
-              <div key={s} className="space-y-1">
-                <div
-                  className={`h-1.5 rounded-full transition ${
-                    current
-                      ? status === "REVIZE"
-                        ? "bg-orange"
-                        : "bg-primary"
-                      : done
-                        ? "bg-primary/60"
-                        : "bg-border"
-                  }`}
-                />
-                <p
-                  className={`truncate text-[10px] font-medium ${
-                    current ? "text-foreground" : done ? "text-muted" : "text-muted/50"
-                  }`}
-                >
-                  {STATUS_META[s].label}
-                </p>
-              </div>
+              <span
+                key={s}
+                className={`truncate text-[11px] font-medium ${
+                  current ? "text-foreground" : done ? "text-primary/80" : "text-muted/60"
+                }`}
+              >
+                {STATUS_META[s].label}
+              </span>
             );
           })}
         </div>
@@ -46,25 +50,26 @@ export function StatusStepper({
   }
 
   return (
-    <ol className="grid grid-cols-4 gap-2 sm:gap-3" aria-label="Sipariş aşamaları">
-      {STATUSES.map((s, idx) => {
-        const done = idx < activeIndex;
-        const current = idx === activeIndex;
-        const reached = idx <= activeIndex;
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium text-foreground/90">{STATUS_META[status].label} aşamasında</span>
+          <span className={`font-bold ${status === "REVIZE" ? "text-orange" : "text-primary"}`}>%{percent}</span>
+        </div>
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-border" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${percent}%` }} />
+        </div>
+      </div>
 
-        return (
-          <li key={s} className="flex flex-col items-center text-center">
-            <div className="relative flex w-full items-center justify-center">
-              {idx > 0 && (
-                <span
-                  aria-hidden
-                  className={`absolute right-1/2 top-1/2 h-0.5 w-full -translate-y-1/2 ${
-                    reached ? "bg-primary/70" : "bg-border"
-                  }`}
-                />
-              )}
+      <ol className="grid grid-cols-4 gap-2 sm:gap-3" aria-label="Sipariş aşamaları">
+        {STATUSES.map((s, idx) => {
+          const done = idx < activeIndex;
+          const current = idx === activeIndex;
+
+          return (
+            <li key={s} className="flex flex-col items-center text-center">
               <span
-                className={`relative z-10 flex size-8 items-center justify-center rounded-full border text-xs font-bold transition ${
+                className={`flex size-7 items-center justify-center rounded-full border text-xs font-bold transition ${
                   current
                     ? status === "REVIZE"
                       ? "border-orange bg-orange/20 text-orange ring-4 ring-orange/15"
@@ -74,19 +79,19 @@ export function StatusStepper({
                       : "border-border bg-background text-muted"
                 }`}
               >
-                {done ? <Check className="size-4" /> : idx + 1}
+                {done ? <Check className="size-3.5" /> : idx + 1}
               </span>
-            </div>
-            <span
-              className={`mt-2 text-xs font-medium ${
-                current ? "text-foreground" : done ? "text-primary/90" : "text-muted"
-              }`}
-            >
-              {STATUS_META[s].label}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+              <span
+                className={`mt-1.5 text-xs font-medium ${
+                  current ? "text-foreground" : done ? "text-primary/90" : "text-muted"
+                }`}
+              >
+                {STATUS_META[s].label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

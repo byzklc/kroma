@@ -8,7 +8,8 @@ import { STATUS_META, deadlineInfo } from "@/lib/commission";
 import { Avatar } from "@/components/avatar";
 import { Logo } from "@/components/logo";
 import { DeadlineBar } from "@/components/studio/deadline-bar";
-import { StatusStepper } from "@/components/studio/status-stepper";
+import { ProgressPanel } from "@/components/studio/progress-panel";
+import { RevisionBadge } from "@/components/studio/revision-badge";
 
 export const metadata: Metadata = {
   title: "Sipariş Takibi · Kroma",
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 async function TrackContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  // Gizlilik için clientContact, notes ve price sorguya dahil edilmez.
+  // Gizlilik için price, extraRevisionTotal, paidRevisionPrice, clientContact ve notes sorguya dahil edilmez.
   const commission = await prisma.commission.findUnique({
     where: { id },
     select: {
@@ -26,10 +27,26 @@ async function TrackContent({ params }: { params: Promise<{ id: string }> }) {
       title: true,
       category: true,
       status: true,
+      progress: true,
+      useChecklist: true,
+      maxRevisions: true,
+      usedRevisions: true,
       deadline: true,
       referenceUrl: true,
       updatedAt: true,
       owner: { select: { name: true, username: true, avatarUrl: true } },
+      steps: {
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          title: true,
+          weight: true,
+          isDone: true,
+          isRevision: true,
+          revisionNo: true,
+          order: true,
+        },
+      },
     },
   });
 
@@ -84,9 +101,17 @@ async function TrackContent({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </header>
 
-        <section className="rounded-xl border border-border bg-background/40 p-4 sm:p-5">
-          <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted">İlerleme Durumu</h2>
-          <StatusStepper status={commission.status} />
+        <section className="space-y-3">
+          <ProgressPanel
+            editable={false}
+            commissionId={commission.id}
+            progress={commission.progress}
+            useChecklist={commission.useChecklist}
+            steps={commission.steps}
+          />
+          <div>
+            <RevisionBadge maxRevisions={commission.maxRevisions} usedRevisions={commission.usedRevisions} />
+          </div>
         </section>
 
         <section className="rounded-xl border border-border bg-background/40 p-4 sm:p-5">

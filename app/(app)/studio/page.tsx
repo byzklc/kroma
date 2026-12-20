@@ -50,8 +50,17 @@ export default async function StudioPage({
         title: true,
         category: true,
         status: true,
+        progress: true,
+        useChecklist: true,
+        maxRevisions: true,
+        usedRevisions: true,
+        allowPaidRevisions: true,
+        paidRevisionPrice: true,
+        currency: true,
         deadline: true,
         owner: { select: { id: true, name: true, username: true, avatarUrl: true } },
+        steps: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+        revisionRequests: { where: { status: "PENDING" }, select: { id: true } },
       },
     });
 
@@ -60,7 +69,24 @@ export default async function StudioPage({
       title: o.title,
       category: o.category,
       status: o.status,
+      progress: o.progress,
+      useChecklist: o.useChecklist,
+      maxRevisions: o.maxRevisions,
+      usedRevisions: o.usedRevisions,
+      allowPaidRevisions: o.allowPaidRevisions,
+      paidRevisionPrice: o.paidRevisionPrice !== null ? Number(o.paidRevisionPrice) : null,
+      currency: o.currency,
+      pendingRequestCount: o.revisionRequests.length,
       deadline: deadlineInfo(o.deadline, o.status, now),
+      steps: o.steps.map((s) => ({
+        id: s.id,
+        title: s.title,
+        weight: s.weight,
+        isDone: s.isDone,
+        isRevision: s.isRevision,
+        revisionNo: s.revisionNo,
+        order: s.order,
+      })),
       owner: o.owner,
     }));
 
@@ -98,14 +124,18 @@ export default async function StudioPage({
       // Kanban tüm sütunları gösterir; durum sekmesi yalnızca grid görünümünü filtreler.
       where: { ownerId: me.id, ...searchWhere, ...(status && view === "grid" ? { status } : {}) },
       orderBy: [{ deadline: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
-      include: { client: { select: { username: true } } },
+      include: {
+        client: { select: { username: true } },
+        steps: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+        revisionRequests: { orderBy: { createdAt: "desc" } },
+      },
     }),
     prisma.commission.count({ where: { ownerId: me.id, status: { not: "TESLIM" } } }),
     prisma.commission.count({ where: { ownerId: me.id, status: "TESLIM" } }),
     prisma.commission.groupBy({
       by: ["currency"],
       where: { ownerId: me.id, status: { not: "TESLIM" } },
-      _sum: { price: true },
+      _sum: { price: true, extraRevisionTotal: true },
     }),
     prisma.commission.groupBy({ by: ["status"], where: { ownerId: me.id }, _count: { _all: true } }),
     prisma.user.findMany({
@@ -121,7 +151,11 @@ export default async function StudioPage({
   const expectedLabel =
     expected.length === 0
       ? formatMoney(0, "TRY")
-      : expected.map((e) => formatMoney(Number(e._sum.price ?? 0), e.currency)).join(" + ");
+      : expected
+          .map((e) =>
+            formatMoney(Number(e._sum.price ?? 0) + Number(e._sum.extraRevisionTotal ?? 0), e.currency),
+          )
+          .join(" + ");
 
   const views: CommissionView[] = commissions.map((c) => ({
     id: c.id,
@@ -133,11 +167,34 @@ export default async function StudioPage({
     price: Number(c.price),
     currency: c.currency,
     status: c.status,
+    progress: c.progress,
+    useChecklist: c.useChecklist,
+    maxRevisions: c.maxRevisions,
+    usedRevisions: c.usedRevisions,
+    allowPaidRevisions: c.allowPaidRevisions,
+    paidRevisionPrice: c.paidRevisionPrice !== null ? Number(c.paidRevisionPrice) : null,
+    extraRevisionTotal: Number(c.extraRevisionTotal),
     deadlineDate: c.deadline ? toDateInput(c.deadline) : "",
     referenceUrl: c.referenceUrl,
     notes: c.notes,
     priceLabel: formatMoney(Number(c.price), c.currency),
     deadline: deadlineInfo(c.deadline, c.status, now),
+    steps: c.steps.map((s) => ({
+      id: s.id,
+      title: s.title,
+      weight: s.weight,
+      isDone: s.isDone,
+      isRevision: s.isRevision,
+      revisionNo: s.revisionNo,
+      order: s.order,
+    })),
+    revisionRequests: c.revisionRequests.map((r) => ({
+      id: r.id,
+      note: r.note,
+      isPaid: r.isPaid,
+      extraPrice: r.extraPrice !== null ? Number(r.extraPrice) : null,
+      status: r.status,
+    })),
   }));
 
   const href = (over: Partial<Record<"status" | "view", string | undefined>>) => {

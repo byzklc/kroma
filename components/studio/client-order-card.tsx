@@ -3,14 +3,25 @@ import { ExternalLink, MessageCircle, Tag } from "lucide-react";
 import { STATUS_META, type CommissionStatusKey, type DeadlineMeta } from "@/lib/commission";
 import { Avatar } from "@/components/avatar";
 import { DeadlineBar } from "@/components/studio/deadline-bar";
-import { StatusStepper } from "@/components/studio/status-stepper";
+import { ProgressPanel, type StepView } from "@/components/studio/progress-panel";
+import { RevisionBadge } from "@/components/studio/revision-badge";
+import { ClientRevisionRequestBox } from "@/components/studio/revision-requests-box";
 
 export type ClientOrderView = {
   id: string;
   title: string;
   category: string;
   status: CommissionStatusKey;
+  progress: number;
+  useChecklist: boolean;
+  maxRevisions: number;
+  usedRevisions: number;
+  allowPaidRevisions: boolean;
+  paidRevisionPrice: number | null;
+  currency: string;
+  pendingRequestCount: number;
   deadline: DeadlineMeta;
+  steps: StepView[];
   owner: {
     id: string;
     name: string;
@@ -25,7 +36,7 @@ export function ClientOrderCard({ order }: { order: ClientOrderView }) {
 
   return (
     <article
-      className={`flex flex-col gap-4 rounded-2xl border bg-surface p-4 transition ${
+      className={`flex flex-col gap-3.5 rounded-2xl border bg-surface p-4 transition ${
         isUrgent ? "border-rose-400/35" : "border-border"
       }`}
     >
@@ -53,9 +64,26 @@ export function ClientOrderCard({ order }: { order: ClientOrderView }) {
         </div>
       </Link>
 
-      <StatusStepper status={order.status} compact />
+      {/* Ana bar + maddeler + ayrı Revize #1/#2 barları (salt okunur) */}
+      <ProgressPanel
+        editable={false}
+        commissionId={order.id}
+        progress={order.progress}
+        useChecklist={order.useChecklist}
+        steps={order.steps}
+      />
 
-      <div className="mt-auto">
+      <div className="mt-auto space-y-2.5">
+        <RevisionBadge maxRevisions={order.maxRevisions} usedRevisions={order.usedRevisions} />
+        <ClientRevisionRequestBox
+          commissionId={order.id}
+          maxRevisions={order.maxRevisions}
+          usedRevisions={order.usedRevisions}
+          allowPaidRevisions={order.allowPaidRevisions}
+          paidRevisionPrice={order.paidRevisionPrice}
+          currency={order.currency}
+          pendingCount={order.pendingRequestCount}
+        />
         <DeadlineBar deadline={order.deadline} />
       </div>
 

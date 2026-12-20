@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Plus, X } from "lucide-react";
 import { createCommission, updateCommission } from "@/app/actions/commissions";
@@ -17,6 +17,10 @@ export type CommissionFormData = {
   price: number;
   currency: string;
   status: string;
+  maxRevisions: number;
+  usedRevisions: number;
+  allowPaidRevisions: boolean;
+  paidRevisionPrice: number | null;
   deadlineDate: string; // yyyy-mm-dd veya ""
   referenceUrl: string | null;
   notes: string | null;
@@ -43,6 +47,7 @@ export function CommissionFormModal({
   const isEdit = !!commission;
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [allowPaid, setAllowPaid] = useState(commission?.allowPaidRevisions ?? false);
   const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const result = isEdit ? await updateCommission(commission.id, prev, fd) : await createCommission(prev, fd);
     if (result.ok) dialogRef.current?.close();
@@ -184,7 +189,69 @@ export function CommissionFormModal({
           <Row label="Teslim tarihi" errors={fe?.deadline}>
             <input name="deadline" type="date" defaultValue={commission?.deadlineDate ?? ""} className={inputCls} />
           </Row>
-          <Row label="Referans linki" errors={fe?.referenceUrl}>
+          <Row label="Toplam Revize Hakkı" errors={fe?.maxRevisions}>
+            <input
+              name="maxRevisions"
+              type="number"
+              required
+              min={0}
+              max={50}
+              step={1}
+              defaultValue={commission?.maxRevisions ?? 3}
+              className={inputCls}
+            />
+          </Row>
+          {isEdit ? (
+            <Row label="Kullanılan Revize" errors={fe?.usedRevisions}>
+              <input
+                name="usedRevisions"
+                type="number"
+                required
+                min={0}
+                max={50}
+                step={1}
+                defaultValue={commission.usedRevisions}
+                className={inputCls}
+              />
+            </Row>
+          ) : (
+            <input type="hidden" name="usedRevisions" value="0" />
+          )}
+
+          <div className="space-y-3 rounded-xl border border-border bg-background/40 p-3.5 sm:col-span-2">
+            <label className="flex cursor-pointer items-center justify-between gap-3">
+              <div>
+                <span className="block text-sm font-medium text-foreground/90">Ücretli ek revizeye izin ver</span>
+                <span className="block text-[11px] text-muted">
+                  Ücretsiz revize hakkı dolduğunda müşteri ek ücretle revize talep edebilir.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                name="allowPaidRevisions"
+                checked={allowPaid}
+                onChange={(e) => setAllowPaid(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+            </label>
+            {allowPaid && (
+              <Row label="Ek Revize Ücreti" errors={fe?.paidRevisionPrice}>
+                <input
+                  name="paidRevisionPrice"
+                  type="number"
+                  required
+                  min={1}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="250"
+                  defaultValue={commission?.paidRevisionPrice ?? ""}
+                  className={inputCls}
+                />
+              </Row>
+            )}
+          </div>
+
+          <Row label="Referans linki" errors={fe?.referenceUrl} wide>
             <input
               name="referenceUrl"
               type="url"

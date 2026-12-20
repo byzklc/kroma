@@ -144,25 +144,71 @@ model Message {
 }
 
 model Commission {
-  id            String           @id @default(cuid())
-  title         String
-  clientName    String
-  clientContact String?
-  category      String
-  price         Decimal          @db.Decimal(10, 2)
-  currency      String           @default("TRY")
-  status        CommissionStatus @default(TASLAK)
-  deadline      DateTime?
-  referenceUrl  String?
-  notes         String?
-  ownerId       String
-  clientId      String?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  id                 String           @id @default(cuid())
+  title              String
+  clientName         String
+  clientContact      String?
+  category           String
+  price              Decimal          @db.Decimal(10, 2)
+  currency           String           @default("TRY")
+  status             CommissionStatus @default(TASLAK)
+  progress           Int              @default(0)
+  useChecklist       Boolean          @default(false)
+  maxRevisions       Int              @default(3)
+  usedRevisions      Int              @default(0)
+  allowPaidRevisions Boolean          @default(false)
+  paidRevisionPrice  Decimal?         @db.Decimal(10, 2)
+  extraRevisionTotal Decimal          @default(0) @db.Decimal(10, 2)
+  deadline           DateTime?
+  referenceUrl       String?
+  notes              String?
+  ownerId            String
+  clientId           String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
-  owner  User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  client User? @relation("CommissionClient", fields: [clientId], references: [id], onDelete: SetNull)
+  owner            User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  client           User?             @relation("CommissionClient", fields: [clientId], references: [id], onDelete: SetNull)
+  steps            CommissionStep[]
+  revisionRequests RevisionRequest[]
 
   @@index([ownerId, status])
   @@index([clientId])
+}
+
+model CommissionStep {
+  id           String   @id @default(cuid())
+  commissionId String
+  title        String
+  weight       Int      @default(25)
+  isDone       Boolean  @default(false)
+  isRevision   Boolean  @default(false)
+  revisionNo   Int?
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  commission Commission @relation(fields: [commissionId], references: [id], onDelete: Cascade)
+
+  @@index([commissionId, isRevision])
+}
+
+enum RevisionRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model RevisionRequest {
+  id           String                @id @default(cuid())
+  commissionId String
+  note         String
+  isPaid       Boolean               @default(false)
+  extraPrice   Decimal?              @db.Decimal(10, 2)
+  status       RevisionRequestStatus @default(PENDING)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  commission Commission @relation(fields: [commissionId], references: [id], onDelete: Cascade)
+
+  @@index([commissionId, status])
 }
