@@ -5,9 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { remainingLabel, toDateInput } from "@/lib/dates";
 import { deleteChallenge } from "@/app/actions/challenges";
-import { ArtworkCard } from "@/components/artwork-card";
 import { ArtworkFormModal } from "@/components/artwork-form-modal";
 import { ChallengeFormModal } from "@/components/challenge-form-modal";
+import { ChallengeSplitView } from "@/components/challenge-split-view";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export default async function ChallengeDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,8 +21,14 @@ export default async function ChallengeDetailPage({ params }: { params: Promise<
       artworks: {
         orderBy: { createdAt: "desc" },
         include: {
-          author: { select: { username: true, name: true } },
+          author: { select: { username: true, name: true, avatarUrl: true } },
           _count: { select: { comments: true } },
+        },
+      },
+      matches: {
+        orderBy: [{ round: "asc" }, { matchIndex: "asc" }],
+        include: {
+          votes: { select: { userId: true, artworkId: true } },
         },
       },
     },
@@ -33,8 +39,40 @@ export default async function ChallengeDetailPage({ params }: { params: Promise<
   const ended = challenge.endsAt <= now;
   const isOwner = challenge.creatorId === user.id;
 
+  const artworkItems = challenge.artworks.map((a) => ({
+    id: a.id,
+    title: a.title,
+    description: a.description,
+    imageUrl: a.imageUrl,
+    category: a.category,
+    commentCount: a._count.comments,
+    author: a.author,
+  }));
+
+  const matchItems = challenge.matches.map((m) => {
+    let votesA = 0;
+    let votesB = 0;
+    let myVoteArtworkId: string | null = null;
+    for (const v of m.votes) {
+      if (v.artworkId === m.artworkAId) votesA++;
+      else if (v.artworkId === m.artworkBId) votesB++;
+      if (v.userId === user.id) myVoteArtworkId = v.artworkId;
+    }
+    return {
+      id: m.id,
+      round: m.round,
+      matchIndex: m.matchIndex,
+      artworkAId: m.artworkAId,
+      artworkBId: m.artworkBId,
+      winnerArtworkId: m.winnerArtworkId,
+      votesA,
+      votesB,
+      myVoteArtworkId,
+    };
+  });
+
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-7xl">
       <Link href="/challenges" className="mb-5 inline-flex items-center gap-2 text-sm text-muted hover:text-primary">
         <ArrowLeft className="size-4" />
         Challenge&apos;lara dön
@@ -100,18 +138,14 @@ export default async function ChallengeDetailPage({ params }: { params: Promise<
         </div>
       </header>
 
-      <h2 className="mb-4 mt-10 text-lg font-semibold">Gönderilen Çizimler ({challenge.artworks.length})</h2>
-      {challenge.artworks.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-surface p-12 text-center text-sm text-muted">
-          Henüz çizim gönderilmedi. İlk gönderen sen ol!
-        </div>
-      ) : (
-        <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
-          {challenge.artworks.map((a) => (
-            <ArtworkCard key={a.id} artwork={a} />
-          ))}
-        </div>
-      )}
+      <ChallengeSplitView
+        challengeId={challenge.id}
+        isOwner={isOwner}
+        tournamentRound={challenge.tournamentRound}
+        winnerArtworkId={challenge.winnerArtworkId}
+        artworks={artworkItems}
+        matches={matchItems}
+      />
     </div>
   );
 }

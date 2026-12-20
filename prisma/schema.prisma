@@ -35,7 +35,8 @@ model User {
   sentMessages     Message[]    @relation("MessageSender")
   receivedMessages Message[]    @relation("MessageReceiver")
   commissions        Commission[]
-  orderedCommissions Commission[] @relation("CommissionClient")
+  orderedCommissions Commission[]    @relation("CommissionClient")
+  challengeVotes     ChallengeVote[]
 }
 
 model Artwork {
@@ -48,9 +49,12 @@ model Artwork {
   challengeId String?
   createdAt   DateTime @default(now())
 
-  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  challenge Challenge? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
-  comments  Comment[]
+  author     User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  challenge  Challenge?       @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  comments   Comment[]
+  matchesAsA ChallengeMatch[] @relation("MatchArtworkA")
+  matchesAsB ChallengeMatch[] @relation("MatchArtworkB")
+  matchesWon ChallengeMatch[] @relation("MatchWinner")
 
   @@index([authorId])
   @@index([challengeId])
@@ -84,16 +88,52 @@ model Follow {
 }
 
 model Challenge {
-  id          String   @id @default(cuid())
-  title       String
-  description String
-  isOfficial  Boolean  @default(false)
-  endsAt      DateTime
-  creatorId   String
-  createdAt   DateTime @default(now())
+  id              String   @id @default(cuid())
+  title           String
+  description     String
+  isOfficial      Boolean  @default(false)
+  endsAt          DateTime
+  creatorId       String
+  tournamentRound Int      @default(0)
+  winnerArtworkId String?
+  createdAt       DateTime @default(now())
 
-  creator  User      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator  User             @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   artworks Artwork[]
+  matches  ChallengeMatch[]
+}
+
+model ChallengeMatch {
+  id              String   @id @default(cuid())
+  challengeId     String
+  round           Int
+  matchIndex      Int      @default(0)
+  artworkAId      String
+  artworkBId      String?
+  winnerArtworkId String?
+  createdAt       DateTime @default(now())
+
+  challenge Challenge       @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  artworkA  Artwork         @relation("MatchArtworkA", fields: [artworkAId], references: [id], onDelete: Cascade)
+  artworkB  Artwork?        @relation("MatchArtworkB", fields: [artworkBId], references: [id], onDelete: SetNull)
+  winner    Artwork?        @relation("MatchWinner", fields: [winnerArtworkId], references: [id], onDelete: SetNull)
+  votes     ChallengeVote[]
+
+  @@index([challengeId, round])
+}
+
+model ChallengeVote {
+  id        String   @id @default(cuid())
+  matchId   String
+  userId    String
+  artworkId String
+  createdAt DateTime @default(now())
+
+  match ChallengeMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId])
+  @@index([matchId, artworkId])
 }
 
 model Poll {
