@@ -24,19 +24,51 @@ export function formatMoney(amount: number, currency: string) {
   }
 }
 
-export type DeadlineTone = "overdue" | "soon" | "ok" | "none";
+export type DeadlineTone = "delivered" | "safe" | "warning" | "urgent" | "none";
+
+export type DeadlineMeta = {
+  label: string;
+  dateLabel: string | null;
+  tone: DeadlineTone;
+  /** 0–100 arası kalan süre çubuğu doluluğu; null ise bar gösterilmez. */
+  percent: number | null;
+};
 
 const DAY = 86_400_000;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-/** Teslim tarihine kalan günü ve uyarı tonunu hesaplar (teslim edilenler için uyarı yok). */
-export function deadlineInfo(deadline: Date | null, status: CommissionStatusKey, now: Date) {
-  if (!deadline) return { label: "Tarih belirlenmedi", tone: "none" as DeadlineTone };
-  const dateLabel = deadline.toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
-  if (status === "TESLIM") return { label: dateLabel, tone: "none" as DeadlineTone };
+/** Teslim tarihine kalan günü, uyarı tonunu ve ilerleme çubuğu doluluğunu hesaplar. */
+export function deadlineInfo(deadline: Date | null, status: CommissionStatusKey, now: Date): DeadlineMeta {
+  const dateLabel = deadline
+    ? deadline.toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" })
+    : null;
+
+  if (status === "TESLIM") {
+    return { label: "Teslim edildi", dateLabel, tone: "delivered", percent: null };
+  }
+
+  if (!deadline) {
+    return { label: "Tarih belirlenmedi", dateLabel: null, tone: "none", percent: null };
+  }
 
   const diff = Math.round((startOfDay(deadline) - startOfDay(now)) / DAY);
-  if (diff < 0) return { label: `${-diff} gün gecikti · ${dateLabel}`, tone: "overdue" as DeadlineTone };
-  if (diff === 0) return { label: `Bugün son gün · ${dateLabel}`, tone: "soon" as DeadlineTone };
-  return { label: `${diff} gün kaldı · ${dateLabel}`, tone: (diff < 3 ? "soon" : "ok") as DeadlineTone };
+
+  if (diff < 0) {
+    return { label: `${-diff} gün gecikti`, dateLabel, tone: "urgent", percent: 100 };
+  }
+  if (diff === 0) {
+    return { label: "Bugün son gün", dateLabel, tone: "urgent", percent: 10 };
+  }
+  if (diff <= 3) {
+    return { label: `${diff} gün kaldı`, dateLabel, tone: "urgent", percent: Math.max(14, Math.round((diff / 14) * 100)) };
+  }
+  if (diff <= 6) {
+    return { label: `${diff} gün kaldı`, dateLabel, tone: "warning", percent: Math.round((diff / 14) * 100) };
+  }
+  return {
+    label: `${diff} gün kaldı`,
+    dateLabel,
+    tone: "safe",
+    percent: Math.min(100, Math.max(55, Math.round((diff / 14) * 100))),
+  };
 }

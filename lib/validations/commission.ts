@@ -7,6 +7,17 @@ export const commissionSchema = z.object({
   title: z.string().trim().min(2, "Başlık en az 2 karakter olmalı").max(120),
   clientName: z.string().trim().min(2, "Müşteri adı en az 2 karakter olmalı").max(80),
   clientContact: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
+  clientUsername: z.preprocess(
+    (v) => {
+      if (typeof v !== "string") return undefined;
+      const cleaned = v.trim().replace(/^@+/, "").toLowerCase();
+      return cleaned === "" ? undefined : cleaned;
+    },
+    z
+      .string()
+      .regex(/^[a-z0-9_]{3,20}$/, "Geçerli bir kullanıcı adı girin (ör. mertpixel)")
+      .optional(),
+  ),
   category: z.string().trim().min(2, "Kategori girin").max(60),
   price: z.coerce
     .number("Geçerli bir fiyat girin")

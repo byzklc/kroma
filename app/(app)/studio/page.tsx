@@ -1,13 +1,15 @@
 import Link from "next/link";
-import { CheckCircle2, Columns3, LayoutGrid, Search, TrendingUp, Zap } from "lucide-react";
+import { Briefcase, CheckCircle2, Columns3, LayoutGrid, Search, ShoppingBag, TrendingUp, Zap } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { STATUSES, STATUS_META, deadlineInfo, formatMoney, isStatus, type CommissionStatusKey } from "@/lib/commission";
 import { toDateInput } from "@/lib/dates";
 import { CommissionCard, type CommissionView } from "@/components/studio/commission-card";
+import { ClientOrderCard, type ClientOrderView } from "@/components/studio/client-order-card";
 import { CommissionFormModal } from "@/components/studio/commission-form-modal";
 
 type Params = {
+  tab?: string;
   status?: string;
   q?: string;
   view?: string;
@@ -25,11 +27,62 @@ export default async function StudioPage({
 }) {
   const me = await requireUser();
   const sp = await searchParams;
+  const openNew = first(sp.new) === "1";
+  const tab = !openNew && first(sp.tab) === "orders" ? "orders" : "artist";
   const statusParam = first(sp.status);
   const status = isStatus(statusParam) ? statusParam : undefined;
   const q = (first(sp.q) ?? "").trim().slice(0, 80);
   const view = first(sp.view) === "kanban" ? "kanban" : "grid";
-  const openNew = first(sp.new) === "1";
+
+  const [artistTotalCount, orderTotalCount] = await Promise.all([
+    prisma.commission.count({ where: { ownerId: me.id } }),
+    prisma.commission.count({ where: { clientId: me.id } }),
+  ]);
+
+  const now = new Date();
+
+  if (tab === "orders") {
+    const orders = await prisma.commission.findMany({
+      where: { clientId: me.id },
+      orderBy: [{ deadline: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
+      select: {
+        id: true,
+        title: true,
+        category: true,
+        status: true,
+        deadline: true,
+        owner: { select: { id: true, name: true, username: true, avatarUrl: true } },
+      },
+    });
+
+    const orderViews: ClientOrderView[] = orders.map((o) => ({
+      id: o.id,
+      title: o.title,
+      category: o.category,
+      status: o.status,
+      deadline: deadlineInfo(o.deadline, o.status, now),
+      owner: o.owner,
+    }));
+
+    return (
+      <div className="mx-auto max-w-7xl space-y-6">
+        <Header />
+        <RoleTabs active="orders" artistCount={artistTotalCount} orderCount={orderTotalCount} />
+
+        {orderViews.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-surface p-12 text-center text-sm text-muted">
+            Henüz adına açılmış bir komisyon siparişi yok. Bir çizer seni <span className="text-foreground">@{me.username}</span> olarak komisyona bağladığında burada takip edebilirsin.
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {orderViews.map((order) => (
+              <ClientOrderCard key={order.id} order={order} />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const searchWhere = q
     ? {
@@ -40,11 +93,12 @@ export default async function StudioPage({
       }
     : {};
 
-  const [commissions, activeCount, doneCount, expected, totals] = await Promise.all([
+  const [commissions, activeCount, doneCount, expected, totals, kromaUsers] = await Promise.all([
     prisma.commission.findMany({
       // Kanban tüm sütunları gösterir; durum sekmesi yalnızca grid görünümünü filtreler.
       where: { ownerId: me.id, ...searchWhere, ...(status && view === "grid" ? { status } : {}) },
       orderBy: [{ deadline: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+      include: { client: { select: { username: true } } },
     }),
     prisma.commission.count({ where: { ownerId: me.id, status: { not: "TESLIM" } } }),
     prisma.commission.count({ where: { ownerId: me.id, status: "TESLIM" } }),
@@ -54,6 +108,12 @@ export default async function StudioPage({
       _sum: { price: true },
     }),
     prisma.commission.groupBy({ by: ["status"], where: { ownerId: me.id }, _count: { _all: true } }),
+    prisma.user.findMany({
+      where: { id: { not: me.id } },
+      orderBy: { username: "asc" },
+      take: 200,
+      select: { username: true, name: true },
+    }),
   ]);
 
   const counts = new Map(totals.map((t) => [t.status, t._count._all]));
@@ -63,26 +123,22 @@ export default async function StudioPage({
       ? formatMoney(0, "TRY")
       : expected.map((e) => formatMoney(Number(e._sum.price ?? 0), e.currency)).join(" + ");
 
-  const now = new Date();
-  const views: CommissionView[] = commissions.map((c) => {
-    const info = deadlineInfo(c.deadline, c.status, now);
-    return {
-      id: c.id,
-      title: c.title,
-      clientName: c.clientName,
-      clientContact: c.clientContact,
-      category: c.category,
-      price: Number(c.price),
-      currency: c.currency,
-      status: c.status,
-      deadlineDate: c.deadline ? toDateInput(c.deadline) : "",
-      referenceUrl: c.referenceUrl,
-      notes: c.notes,
-      priceLabel: formatMoney(Number(c.price), c.currency),
-      deadlineLabel: info.label,
-      deadlineTone: info.tone,
-    };
-  });
+  const views: CommissionView[] = commissions.map((c) => ({
+    id: c.id,
+    title: c.title,
+    clientName: c.clientName,
+    clientContact: c.clientContact,
+    clientUsername: c.client?.username ?? null,
+    category: c.category,
+    price: Number(c.price),
+    currency: c.currency,
+    status: c.status,
+    deadlineDate: c.deadline ? toDateInput(c.deadline) : "",
+    referenceUrl: c.referenceUrl,
+    notes: c.notes,
+    priceLabel: formatMoney(Number(c.price), c.currency),
+    deadline: deadlineInfo(c.deadline, c.status, now),
+  }));
 
   const href = (over: Partial<Record<"status" | "view", string | undefined>>) => {
     const p = new URLSearchParams();
@@ -100,18 +156,25 @@ export default async function StudioPage({
     ...STATUSES.map((s) => ({ label: STATUS_META[s].label, value: s, count: counts.get(s) ?? 0 })),
   ];
 
+  const defaultContact = first(sp.contact)?.slice(0, 120);
+  const defaultUsername = defaultContact?.startsWith("@") ? defaultContact.slice(1) : undefined;
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Stüdyo / Komisyonlar</h1>
-          <p className="text-sm text-muted">Sadece senin görebildiğin özel komisyon takip panelin.</p>
-        </div>
+        <Header />
         <CommissionFormModal
           defaultOpen={openNew}
-          defaults={{ clientName: first(sp.client)?.slice(0, 80), clientContact: first(sp.contact)?.slice(0, 120) }}
+          kromaUsers={kromaUsers}
+          defaults={{
+            clientName: first(sp.client)?.slice(0, 80),
+            clientContact: defaultContact,
+            clientUsername: defaultUsername,
+          }}
         />
       </div>
+
+      <RoleTabs active="artist" artistCount={artistTotalCount} orderCount={orderTotalCount} />
 
       <section className="grid gap-4 sm:grid-cols-3" aria-label="Özet">
         <Kpi icon={Zap} label="Aktif İşler" value={String(activeCount)} tone="text-sky bg-sky/15" />
@@ -169,7 +232,7 @@ export default async function StudioPage({
       ) : view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {views.map((c) => (
-            <CommissionCard key={c.id} commission={c} />
+            <CommissionCard key={c.id} commission={c} kromaUsers={kromaUsers} />
           ))}
         </div>
       ) : (
@@ -185,7 +248,7 @@ export default async function StudioPage({
                 </h2>
                 {col.length === 0 && <p className="px-1 py-4 text-center text-xs text-muted">Boş</p>}
                 {col.map((c) => (
-                  <CommissionCard key={c.id} commission={c} />
+                  <CommissionCard key={c.id} commission={c} kromaUsers={kromaUsers} />
                 ))}
               </section>
             );
@@ -193,6 +256,68 @@ export default async function StudioPage({
         </div>
       )}
     </div>
+  );
+}
+
+function Header() {
+  return (
+    <div>
+      <h1 className="text-2xl font-bold">Stüdyo / Komisyonlar</h1>
+      <p className="text-sm text-muted">Aldığın işleri yönet ve verdiğin siparişleri takip et.</p>
+    </div>
+  );
+}
+
+function RoleTabs({
+  active,
+  artistCount,
+  orderCount,
+}: {
+  active: "artist" | "orders";
+  artistCount: number;
+  orderCount: number;
+}) {
+  return (
+    <nav aria-label="Stüdyo sekmeleri" className="inline-flex flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1.5">
+      <Link
+        href="/studio"
+        aria-current={active === "artist" ? "page" : undefined}
+        className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          active === "artist"
+            ? "bg-primary text-primary-foreground"
+            : "text-muted hover:text-foreground"
+        }`}
+      >
+        <Briefcase className="size-4" />
+        Aldığım İşler (Çizer)
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs ${
+            active === "artist" ? "bg-primary-foreground/15 text-primary-foreground" : "bg-background text-muted"
+          }`}
+        >
+          {artistCount}
+        </span>
+      </Link>
+      <Link
+        href="/studio?tab=orders"
+        aria-current={active === "orders" ? "page" : undefined}
+        className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          active === "orders"
+            ? "bg-primary text-primary-foreground"
+            : "text-muted hover:text-foreground"
+        }`}
+      >
+        <ShoppingBag className="size-4" />
+        Siparişlerim (Müşteri)
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs ${
+            active === "orders" ? "bg-primary-foreground/15 text-primary-foreground" : "bg-background text-muted"
+          }`}
+        >
+          {orderCount}
+        </span>
+      </Link>
+    </nav>
   );
 }
 

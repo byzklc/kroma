@@ -12,6 +12,7 @@ export type CommissionFormData = {
   title: string;
   clientName: string;
   clientContact: string | null;
+  clientUsername: string | null;
   category: string;
   price: number;
   currency: string;
@@ -21,6 +22,8 @@ export type CommissionFormData = {
   notes: string | null;
 };
 
+export type KromaUserOption = { username: string; name: string };
+
 const initial: FormState = {};
 const inputCls =
   "w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
@@ -29,11 +32,13 @@ export function CommissionFormModal({
   commission,
   defaults,
   defaultOpen = false,
+  kromaUsers = [],
 }: {
   commission?: CommissionFormData;
   /** Yeni komisyon için ön doldurma (ör. mesajlardan gelen müşteri bilgisi). */
-  defaults?: { clientName?: string; clientContact?: string };
+  defaults?: { clientName?: string; clientContact?: string; clientUsername?: string };
   defaultOpen?: boolean;
+  kromaUsers?: KromaUserOption[];
 }) {
   const isEdit = !!commission;
   const router = useRouter();
@@ -48,6 +53,8 @@ export function CommissionFormModal({
   useEffect(() => {
     if (defaultOpen) dialogRef.current?.showModal();
   }, [defaultOpen]);
+
+  const userListId = commission ? `kroma-users-${commission.id}` : "kroma-users-new";
 
   return (
     <>
@@ -104,6 +111,30 @@ export function CommissionFormModal({
               defaultValue={commission?.clientContact ?? defaults?.clientContact ?? ""}
               className={inputCls}
             />
+          </Row>
+          <Row
+            label="Kroma Kullanıcısı (Müşteri @kullaniciadi)"
+            hint="İsteğe bağlı. Bağlarsan müşteri kendi Stüdyo > Siparişlerim sekmesinde işi takip edebilir."
+            errors={fe?.clientUsername}
+            wide
+          >
+            <input
+              name="clientUsername"
+              list={kromaUsers.length > 0 ? userListId : undefined}
+              maxLength={25}
+              placeholder="@kullaniciadi (dış müşteri için boş bırak)"
+              defaultValue={commission?.clientUsername ?? defaults?.clientUsername ?? ""}
+              className={inputCls}
+            />
+            {kromaUsers.length > 0 && (
+              <datalist id={userListId}>
+                {kromaUsers.map((u) => (
+                  <option key={u.username} value={u.username}>
+                    {u.name} (@{u.username})
+                  </option>
+                ))}
+              </datalist>
+            )}
           </Row>
           <Row label="Kategori" errors={fe?.category}>
             <input
@@ -187,11 +218,13 @@ export function CommissionFormModal({
 
 function Row({
   label,
+  hint,
   errors,
   wide,
   children,
 }: {
   label: string;
+  hint?: string;
   errors?: string[];
   wide?: boolean;
   children: React.ReactNode;
@@ -200,6 +233,7 @@ function Row({
     <label className={`block space-y-1.5 ${wide ? "sm:col-span-2" : ""}`}>
       <span className="text-sm font-medium text-foreground/90">{label}</span>
       {children}
+      {hint && <span className="block text-[11px] text-muted">{hint}</span>}
       {errors?.map((e) => (
         <span key={e} className="block text-xs text-orange">
           {e}

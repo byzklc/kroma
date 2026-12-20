@@ -1,33 +1,52 @@
 "use client";
 
-import { useTransition } from "react";
-import { CalendarClock, ExternalLink, Mail, Tag } from "lucide-react";
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { Check, ExternalLink, Link2, Mail, Tag, UserCheck } from "lucide-react";
 import { deleteCommission, updateCommissionStatus } from "@/app/actions/commissions";
-import { STATUSES, STATUS_META, type CommissionStatusKey, type DeadlineTone } from "@/lib/commission";
-import { CommissionFormModal, type CommissionFormData } from "@/components/studio/commission-form-modal";
+import { STATUSES, STATUS_META, type CommissionStatusKey, type DeadlineMeta } from "@/lib/commission";
+import {
+  CommissionFormModal,
+  type CommissionFormData,
+  type KromaUserOption,
+} from "@/components/studio/commission-form-modal";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+import { DeadlineBar } from "@/components/studio/deadline-bar";
 
 export type CommissionView = CommissionFormData & {
   status: CommissionStatusKey;
   priceLabel: string;
-  deadlineLabel: string;
-  deadlineTone: DeadlineTone;
+  deadline: DeadlineMeta;
 };
 
-const TONE_CLS: Record<DeadlineTone, string> = {
-  overdue: "border-orange/40 bg-orange/10 text-orange",
-  soon: "border-orange/30 bg-orange/10 text-orange",
-  ok: "border-transparent text-muted",
-  none: "border-transparent text-muted",
-};
-
-export function CommissionCard({ commission: c }: { commission: CommissionView }) {
+export function CommissionCard({
+  commission: c,
+  kromaUsers = [],
+}: {
+  commission: CommissionView;
+  kromaUsers?: KromaUserOption[];
+}) {
   const [pending, startTransition] = useTransition();
+  const [copied, setCopied] = useState(false);
   const meta = STATUS_META[c.status];
+  const isUrgent = c.deadline.tone === "urgent";
+
+  async function copyTrackLink() {
+    const url = `${window.location.origin}/track/${c.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Takip linkini kopyala:", url);
+    }
+  }
 
   return (
     <article
-      className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 transition ${pending ? "opacity-60" : ""}`}
+      className={`flex flex-col gap-3 rounded-2xl border bg-surface p-4 transition ${
+        isUrgent ? "border-rose-400/35" : "border-border"
+      } ${pending ? "opacity-60" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
         <h3 className="font-semibold leading-snug">{c.title}</h3>
@@ -47,7 +66,17 @@ export function CommissionCard({ commission: c }: { commission: CommissionView }
       </div>
 
       <div className="space-y-1 text-sm">
-        <p className="font-medium">{c.clientName}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-medium">{c.clientName}</p>
+          {c.clientUsername && (
+            <Link
+              href={`/profile/${c.clientUsername}`}
+              className="inline-flex items-center gap-1 rounded-full bg-lilac/15 px-2 py-0.5 text-[11px] font-medium text-lilac hover:brightness-110"
+            >
+              <UserCheck className="size-3" />@{c.clientUsername}
+            </Link>
+          )}
+        </div>
         {c.clientContact && (
           <p className="flex items-center gap-1.5 text-xs text-muted">
             <Mail className="size-3.5" />
@@ -62,24 +91,31 @@ export function CommissionCard({ commission: c }: { commission: CommissionView }
 
       {c.notes && <p className="line-clamp-2 text-xs text-muted">{c.notes}</p>}
 
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-        <span className="text-lg font-bold text-primary">{c.priceLabel}</span>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${TONE_CLS[c.deadlineTone]}`}
-        >
-          <CalendarClock className="size-3.5" />
-          {c.deadlineLabel}
-        </span>
+      <div className="mt-auto space-y-2.5 pt-1">
+        <span className="block text-lg font-bold text-primary">{c.priceLabel}</span>
+        <DeadlineBar deadline={c.deadline} />
       </div>
 
-      <div className="flex items-center gap-2 border-t border-border pt-3">
-        <CommissionFormModal commission={c} />
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <CommissionFormModal commission={c} kromaUsers={kromaUsers} />
+        <button
+          type="button"
+          onClick={copyTrackLink}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+            copied
+              ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-400"
+              : "border-border text-muted hover:border-primary hover:text-primary"
+          }`}
+        >
+          {copied ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
+          {copied ? "Kopyalandı" : "Takip Linki"}
+        </button>
         {c.referenceUrl && (
           <a
             href={c.referenceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-muted hover:text-primary"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted hover:text-primary"
           >
             <ExternalLink className="size-3.5" />
             Referans

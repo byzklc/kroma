@@ -34,7 +34,8 @@ model User {
   pollVotes        PollVote[]
   sentMessages     Message[]    @relation("MessageSender")
   receivedMessages Message[]    @relation("MessageReceiver")
-  commissions      Commission[]
+  commissions        Commission[]
+  orderedCommissions Commission[] @relation("CommissionClient")
 }
 
 model Artwork {
@@ -155,10 +156,13 @@ model Commission {
   referenceUrl  String?
   notes         String?
   ownerId       String
+  clientId      String?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner  User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  client User? @relation("CommissionClient", fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([ownerId, status])
+  @@index([clientId])
 }
