@@ -1,0 +1,210 @@
+"use client";
+
+import { useActionState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Pencil, Plus, X } from "lucide-react";
+import { createCommission, updateCommission } from "@/app/actions/commissions";
+import type { FormState } from "@/app/actions/artworks";
+import { CATEGORY_SUGGESTIONS, CURRENCIES, STATUSES, STATUS_META } from "@/lib/commission";
+
+export type CommissionFormData = {
+  id: string;
+  title: string;
+  clientName: string;
+  clientContact: string | null;
+  category: string;
+  price: number;
+  currency: string;
+  status: string;
+  deadlineDate: string; // yyyy-mm-dd veya ""
+  referenceUrl: string | null;
+  notes: string | null;
+};
+
+const initial: FormState = {};
+const inputCls =
+  "w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
+
+export function CommissionFormModal({
+  commission,
+  defaults,
+  defaultOpen = false,
+}: {
+  commission?: CommissionFormData;
+  /** Yeni komisyon için ön doldurma (ör. mesajlardan gelen müşteri bilgisi). */
+  defaults?: { clientName?: string; clientContact?: string };
+  defaultOpen?: boolean;
+}) {
+  const isEdit = !!commission;
+  const router = useRouter();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    const result = isEdit ? await updateCommission(commission.id, prev, fd) : await createCommission(prev, fd);
+    if (result.ok) dialogRef.current?.close();
+    return result;
+  }, initial);
+  const fe = state.fieldErrors;
+
+  useEffect(() => {
+    if (defaultOpen) dialogRef.current?.showModal();
+  }, [defaultOpen]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => dialogRef.current?.showModal()}
+        className={
+          isEdit
+            ? "inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium transition hover:border-primary hover:text-primary"
+            : "inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:brightness-110"
+        }
+      >
+        {isEdit ? <Pencil className="size-3.5" /> : <Plus className="size-4" />}
+        {isEdit ? "Düzenle" : "Yeni Komisyon"}
+      </button>
+
+      <dialog
+        ref={dialogRef}
+        onClose={() => defaultOpen && router.replace("/studio")}
+        onClick={(e) => e.target === dialogRef.current && dialogRef.current?.close()}
+        className="m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-0 text-foreground backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface px-6 py-4">
+          <h2 className="text-lg font-semibold">{isEdit ? "Komisyonu Düzenle" : "Yeni Komisyon"}</h2>
+          <button type="button" aria-label="Kapat" onClick={() => dialogRef.current?.close()} className="rounded-lg p-1.5 text-muted hover:text-foreground">
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <form action={action} className="grid gap-4 p-6 sm:grid-cols-2">
+          {state.error && (
+            <p role="alert" className="rounded-xl border border-orange/40 bg-orange/10 px-3.5 py-2.5 text-sm text-orange sm:col-span-2">
+              {state.error}
+            </p>
+          )}
+
+          <Row label="Proje başlığı" errors={fe?.title} wide>
+            <input name="title" required maxLength={120} defaultValue={commission?.title} className={inputCls} />
+          </Row>
+          <Row label="Müşteri adı" errors={fe?.clientName}>
+            <input
+              name="clientName"
+              required
+              maxLength={80}
+              defaultValue={commission?.clientName ?? defaults?.clientName}
+              className={inputCls}
+            />
+          </Row>
+          <Row label="İletişim bilgisi" errors={fe?.clientContact}>
+            <input
+              name="clientContact"
+              maxLength={120}
+              placeholder="@kullanici / e-posta"
+              defaultValue={commission?.clientContact ?? defaults?.clientContact ?? ""}
+              className={inputCls}
+            />
+          </Row>
+          <Row label="Kategori" errors={fe?.category}>
+            <input
+              name="category"
+              required
+              list="commission-categories"
+              maxLength={60}
+              defaultValue={commission?.category}
+              className={inputCls}
+            />
+            <datalist id="commission-categories">
+              {CATEGORY_SUGGESTIONS.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </Row>
+          <Row label="Durum" errors={fe?.status}>
+            <select name="status" defaultValue={commission?.status ?? "TASLAK"} className={inputCls}>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_META[s].label}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Fiyat" errors={fe?.price}>
+            <input
+              name="price"
+              type="number"
+              required
+              min={0}
+              step="0.01"
+              inputMode="decimal"
+              defaultValue={commission?.price ?? ""}
+              className={inputCls}
+            />
+          </Row>
+          <Row label="Para birimi" errors={fe?.currency}>
+            <select name="currency" defaultValue={commission?.currency ?? "TRY"} className={inputCls}>
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Teslim tarihi" errors={fe?.deadline}>
+            <input name="deadline" type="date" defaultValue={commission?.deadlineDate ?? ""} className={inputCls} />
+          </Row>
+          <Row label="Referans linki" errors={fe?.referenceUrl}>
+            <input
+              name="referenceUrl"
+              type="url"
+              placeholder="https://..."
+              defaultValue={commission?.referenceUrl ?? ""}
+              className={inputCls}
+            />
+          </Row>
+          <Row label="Notlar" errors={fe?.notes} wide>
+            <textarea name="notes" rows={3} maxLength={2000} defaultValue={commission?.notes ?? ""} className={inputCls} />
+          </Row>
+
+          <div className="flex justify-end gap-3 pt-2 sm:col-span-2">
+            <button type="button" onClick={() => dialogRef.current?.close()} className="rounded-xl px-4 py-2.5 text-sm text-muted hover:text-foreground">
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              disabled={pending}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:opacity-60"
+            >
+              {pending && <Loader2 className="size-4 animate-spin" />}
+              {isEdit ? "Kaydet" : "Oluştur"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+function Row({
+  label,
+  errors,
+  wide,
+  children,
+}: {
+  label: string;
+  errors?: string[];
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={`block space-y-1.5 ${wide ? "sm:col-span-2" : ""}`}>
+      <span className="text-sm font-medium text-foreground/90">{label}</span>
+      {children}
+      {errors?.map((e) => (
+        <span key={e} className="block text-xs text-orange">
+          {e}
+        </span>
+      ))}
+    </label>
+  );
+}

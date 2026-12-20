@@ -25,8 +25,23 @@ export async function createArtwork(_prev: FormState, formData: FormData): Promi
   const parsed = parseArtwork(formData);
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
+  const challengeId = String(formData.get("challengeId") ?? "") || null;
+  if (challengeId) {
+    const challenge = await prisma.challenge.findUnique({
+      where: { id: challengeId },
+      select: { endsAt: true },
+    });
+    if (!challenge) return { error: "Challenge bulunamadı." };
+    if (challenge.endsAt < new Date()) return { error: "Bu challenge sona erdi, çizim gönderilemez." };
+  }
+
   await prisma.artwork.create({
-    data: { ...parsed.data, description: parsed.data.description ?? null, authorId: user.id },
+    data: {
+      ...parsed.data,
+      description: parsed.data.description ?? null,
+      authorId: user.id,
+      challengeId,
+    },
   });
   revalidatePath("/", "layout");
   return { ok: true };

@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum CommissionStatus {
@@ -24,16 +25,16 @@ model User {
   avatarUrl String?
   createdAt DateTime @default(now())
 
-  artworks      Artwork[]
-  comments      Comment[]
-  followers     Follow[]     @relation("Following")
-  following     Follow[]     @relation("Follower")
-  challenges    Challenge[]
-  polls         Poll[]
-  pollVotes     PollVote[]
-  sentMessages  Message[]    @relation("MessageSender")
-  receivedMessages Message[] @relation("MessageReceiver")
-  commissions   Commission[]
+  artworks         Artwork[]
+  comments         Comment[]
+  followers        Follow[]     @relation("Following")
+  following        Follow[]     @relation("Follower")
+  challenges       Challenge[]
+  polls            Poll[]
+  pollVotes        PollVote[]
+  sentMessages     Message[]    @relation("MessageSender")
+  receivedMessages Message[]    @relation("MessageReceiver")
+  commissions      Commission[]
 }
 
 model Artwork {

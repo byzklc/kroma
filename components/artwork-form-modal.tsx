@@ -17,7 +17,16 @@ const initial: FormState = {};
 const inputCls =
   "w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
 
-export function ArtworkFormModal({ artwork }: { artwork?: ArtworkData }) {
+export function ArtworkFormModal({
+  artwork,
+  challengeId,
+  label,
+}: {
+  artwork?: ArtworkData;
+  /** Verilirse çizim bu challenge'a gönderilir. */
+  challengeId?: string;
+  label?: string;
+}) {
   const isEdit = !!artwork;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -47,7 +56,7 @@ export function ArtworkFormModal({ artwork }: { artwork?: ArtworkData }) {
         }
       >
         {isEdit ? <Pencil className="size-4" /> : <Plus className="size-4" />}
-        {isEdit ? "Düzenle" : "Yeni Çizim Paylaş"}
+        {isEdit ? "Düzenle" : (label ?? "Yeni Çizim Paylaş")}
       </button>
 
       <dialog
@@ -56,7 +65,7 @@ export function ArtworkFormModal({ artwork }: { artwork?: ArtworkData }) {
         className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border bg-surface p-0 text-foreground backdrop:bg-black/70 backdrop:backdrop-blur-sm"
       >
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
-          <h2 className="text-lg font-semibold">{isEdit ? "Çizimi Düzenle" : "Yeni Çizim Paylaş"}</h2>
+          <h2 className="text-lg font-semibold">{isEdit ? "Çizimi Düzenle" : (label ?? "Yeni Çizim Paylaş")}</h2>
           <button
             type="button"
             aria-label="Kapat"
@@ -73,6 +82,8 @@ export function ArtworkFormModal({ artwork }: { artwork?: ArtworkData }) {
               {state.error}
             </p>
           )}
+
+          {challengeId && <input type="hidden" name="challengeId" value={challengeId} />}
 
           <Row label="Başlık" errors={fe?.title}>
             <input name="title" required maxLength={100} defaultValue={artwork?.title} className={inputCls} />
