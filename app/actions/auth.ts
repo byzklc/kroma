@@ -78,7 +78,8 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
   }
 
   await createSession(user.id);
-  redirect("/");
+  const redirectTo = formData.get("redirectTo") === "/studio" ? "/studio" : "/";
+  redirect(redirectTo);
 }
 
 export async function logout() {

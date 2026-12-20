@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Loader2, Pencil, Plus, X } from "lucide-react";
 import { createArtwork, updateArtwork, type FormState } from "@/app/actions/artworks";
 import { CATEGORIES } from "@/lib/categories";
+import { ImageUploadField } from "@/components/image-upload-field";
 
 type ArtworkData = {
   id: string;
@@ -30,17 +31,18 @@ export function ArtworkFormModal({
   const isEdit = !!artwork;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState(
-    isEdit ? updateArtwork.bind(null, artwork.id) : createArtwork,
-    initial,
-  );
-
-  useEffect(() => {
-    if (state.ok) {
+  const [uploadKey, setUploadKey] = useState(0);
+  const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    const result = isEdit ? await updateArtwork(artwork.id, prev, fd) : await createArtwork(prev, fd);
+    if (result.ok) {
       dialogRef.current?.close();
-      if (!isEdit) formRef.current?.reset();
+      if (!isEdit) {
+        formRef.current?.reset();
+        setUploadKey((k) => k + 1);
+      }
     }
-  }, [state, isEdit]);
+    return result;
+  }, initial);
 
   const fe = state.fieldErrors;
 
@@ -88,16 +90,15 @@ export function ArtworkFormModal({
           <Row label="Başlık" errors={fe?.title}>
             <input name="title" required maxLength={100} defaultValue={artwork?.title} className={inputCls} />
           </Row>
-          <Row label="Görsel bağlantısı (URL)" errors={fe?.imageUrl}>
-            <input
-              name="imageUrl"
-              type="url"
-              required
-              placeholder="https://..."
-              defaultValue={artwork?.imageUrl}
-              className={inputCls}
-            />
-          </Row>
+          <ImageUploadField
+            key={uploadKey}
+            name="imageUrl"
+            label="Çizim Görseli"
+            folder="artworks"
+            defaultValue={artwork?.imageUrl ?? ""}
+            required
+            errors={fe?.imageUrl}
+          />
           <Row label="Kategori" errors={fe?.category}>
             <select name="category" required defaultValue={artwork?.category ?? ""} className={inputCls}>
               <option value="" disabled>

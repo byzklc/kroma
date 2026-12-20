@@ -6,6 +6,7 @@ import { Loader2, Pencil, Plus, X } from "lucide-react";
 import { createCommission, updateCommission } from "@/app/actions/commissions";
 import type { FormState } from "@/app/actions/artworks";
 import { CATEGORY_SUGGESTIONS, CURRENCIES, STATUSES, STATUS_META } from "@/lib/commission";
+import { ImageUploadField } from "@/components/image-upload-field";
 
 export type CommissionFormData = {
   id: string;
@@ -251,15 +252,15 @@ export function CommissionFormModal({
             )}
           </div>
 
-          <Row label="Referans linki" errors={fe?.referenceUrl} wide>
-            <input
+          <div className="sm:col-span-2">
+            <ImageUploadField
               name="referenceUrl"
-              type="url"
-              placeholder="https://..."
+              label="Referans Görseli (isteğe bağlı)"
+              folder="references"
               defaultValue={commission?.referenceUrl ?? ""}
-              className={inputCls}
+              errors={fe?.referenceUrl}
             />
-          </Row>
+          </div>
           <Row label="Notlar" errors={fe?.notes} wide>
             <textarea name="notes" rows={3} maxLength={2000} defaultValue={commission?.notes ?? ""} className={inputCls} />
           </Row>
