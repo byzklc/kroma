@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CommissionStatus {
+  TASLAK
+  BOYAMA
+  REVIZE
+  TESLIM
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  username  String   @unique
+  email     String   @unique
+  password  String
+  bio       String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+
+  artworks      Artwork[]
+  comments      Comment[]
+  followers     Follow[]     @relation("Following")
+  following     Follow[]     @relation("Follower")
+  challenges    Challenge[]
+  polls         Poll[]
+  pollVotes     PollVote[]
+  sentMessages  Message[]    @relation("MessageSender")
+  receivedMessages Message[] @relation("MessageReceiver")
+  commissions   Commission[]
+}
+
+model Artwork {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  imageUrl    String
+  category    String
+  authorId    String
+  challengeId String?
+  createdAt   DateTime @default(now())
+
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  challenge Challenge? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  comments  Comment[]
+
+  @@index([authorId])
+  @@index([challengeId])
+  @@index([category])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  authorId  String
+  artworkId String
+  createdAt DateTime @default(now())
+
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  artwork Artwork @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+
+  @@index([artworkId])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+}
+
+model Challenge {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  isOfficial  Boolean  @default(false)
+  endsAt      DateTime
+  creatorId   String
+  createdAt   DateTime @default(now())
+
+  creator  User      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  artworks Artwork[]
+}
+
+model Poll {
+  id        String   @id @default(cuid())
+  question  String
+  authorId  String
+  createdAt DateTime @default(now())
+
+  author  User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  options PollOption[]
+}
+
+model PollOption {
+  id     String @id @default(cuid())
+  text   String
+  pollId String
+
+  poll  Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes PollVote[]
+
+  @@index([pollId])
+}
+
+model PollVote {
+  id       String @id @default(cuid())
+  userId   String
+  optionId String
+
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, optionId])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  content    String
+  isRead     Boolean  @default(false)
+  senderId   String
+  receiverId String
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, receiverId])
+  @@index([receiverId, isRead])
+}
+
+model Commission {
+  id            String           @id @default(cuid())
+  title         String
+  clientName    String
+  clientContact String?
+  category      String
+  price         Decimal          @db.Decimal(10, 2)
+  currency      String           @default("TRY")
+  status        CommissionStatus @default(TASLAK)
+  deadline      DateTime?
+  referenceUrl  String?
+  notes         String?
+  ownerId       String
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status])
+}
